@@ -1,0 +1,51 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Serverless fall / no-fall clinical-note text classifier.
+  Online inference Lambda that loads a JSON model artifact from S3.
+
+Parameters:
+  ModelBucket:
+    Type: String
+    Description: Name of the existing S3 bucket that holds the model artifact.
+  ModelKey:
+    Type: String
+    Default: model/fall_note_model.json
+    Description: S3 key (path) to the model artifact inside the bucket.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 10
+    MemorySize: 256
+
+Resources:
+  OnlineInferenceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: fall-note-online-inference
+      CodeUri: ../src/online_inference/
+      Handler: app.lambda_handler
+      Environment:
+        Variables:
+          MODEL_BUCKET: !Ref ModelBucket
+          MODEL_KEY: !Ref ModelKey
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub arn:aws:s3:::${ModelBucket}/${ModelKey}
+      Events:
+        Predict:
+          Type: HttpApi
+          Properties:
+            Path: /predict
+            Method: post
+
+Outputs:
+  OnlineInferenceFunction:
+    Description: Name of the online inference Lambda function.
+    Value: !Ref OnlineInferenceFunction
+  ApiUrl:
+    Description: Public URL for the prediction endpoint.
+    Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com/predict"
